@@ -25,6 +25,30 @@ before `Inject`.
 Typed API wrappers are built by the app from `HTTPClient()` + `BaseURL()`,
 e.g. `ollamaapi.NewClient(u, c.Ollama.HTTPClient())` in `client-ollama`.
 
+### Several clients in one catalog
+
+The DI registry (`res/unique`) is type-unique: two plain `*Client` fields in
+the same catalog collide even with distinct `ecfg` tags. For more than one
+outbound client, wrap them in `Tagged[Tag]` — a phantom-typed wrapper around
+`Client` (same trick as `client-grpc`), so each slot is a distinct Go type:
+
+```go
+type walletTag struct{}
+type notifyTag struct{}
+
+type catalog struct {
+	Ollama *clienthttp.Client `ecfg:"OLLAMA"` // one plain client is fine
+	Wallet *clienthttp.Tagged[walletTag] `ecfg:"WALLET"`
+	Notify *clienthttp.Tagged[notifyTag] `ecfg:"NOTIFY"`
+}
+```
+
+`Tagged[Tag]` inherits the whole `Client` lifecycle through embedding
+(`Deps`/`Inject`/`Close`, `HTTPClient()`, `BaseURL()`, `Label()`), reads the
+same `WALLET_LABEL`/`WALLET_BASE_URL` environment variables, and shares the
+same `*HTTPClientMetrics` singleton — metric samples are told apart by the
+`client` label.
+
 ## Environment
 
 Prefix comes from the app (`EnvPrefix`); fields below are relative to the
